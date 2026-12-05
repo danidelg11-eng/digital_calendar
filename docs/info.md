@@ -1,46 +1,46 @@
 ## How it works
 
-Calendario perpetuo síncrono que lleva la fecha **DD/MM/AAAA** en BCD (un registro de 4 bits por dígito, igual que los contadores 74LS74 del diseño TTL original).
+Synchronous perpetual calendar that tracks the date **DD/MM/YYYY** in BCD (one 4-bit register per digit, just like the 74LS74 counters in the original TTL design).
 
-- **Días:** cuentan de 01 hasta el último día del mes (28, 29, 30 o 31) y regresan a 01, generando el acarreo al mes.
-- **Meses:** cuentan de 01 a 12 y regresan a 01, generando el acarreo al año. Un clasificador decodifica `ES_FEB`, `ES_30` (abril, junio, septiembre, noviembre) y `ES_31`.
-- **Años:** cuatro décadas BCD en cascada, de 0000 a 9999.
-- **Bisiesto:** regla gregoriana completa (divisible entre 4, excepto los siglos que no son divisibles entre 400). Para las dos cifras se usa la ecuación `BIS = /U0 · (D0 XNOR U1)`.
+* **Days:** count from 01 up to the last day of the month (28, 29, 30, or 31) and wrap around to 01, generating a carry to the month.
+* **Months:** count from 01 to 12 and wrap around to 01, generating a carry to the year. A classifier decodes `IS_FEB` (`ES_FEB`), `IS_30` (`ES_30` — April, June, September, November), and `IS_31` (`ES_31`).
+* **Years:** four cascaded BCD decades, from 0000 to 9999.
+* **Leap year:** full Gregorian rule (divisible by 4, except century years not divisible by 400). For the last two digits, the equation `BIS = /U0 · (D0 XNOR U1)` is used.
 
-El diseño es completamente síncrono (un solo reloj, sin reinicios asíncronos generados por lógica). Las entradas pasan por sincronizadores de 2 flip-flops. Los botones de ajuste se muestrean cada 16 ciclos de reloj (16 ms a 1 kHz), lo que funciona como antirrebote, y cada pulsación cuenta una sola vez.
+The design is fully synchronous (a single clock, with no logic-generated asynchronous resets). Inputs pass through 2-flip-flop synchronizers. The adjustment buttons are sampled every 16 clock cycles (16 ms at 1 kHz), which acts as debouncing, and each press counts only once.
 
-Los ajustes manuales no generan acarreo: el botón de día da la vuelta 31 → 01 sin cambiar el mes y el de mes da la vuelta 12 → 01 sin cambiar el año. Si después de un ajuste el día queda fuera de rango (por ejemplo, 31 y se cambia a febrero), se corrige solo al último día válido del mes.
+Manual adjustments do not generate a carry: the day button wraps around 31 → 01 without changing the month, and the month button wraps around 12 → 01 without changing the year. If the day ends up out of range after an adjustment (for example, 31 when switching to February), it automatically corrects itself to the last valid day of the month.
 
-Al aplicar reset la fecha es **01/01/2026**.
+Upon applying reset, the date defaults to **01/01/2026**.
 
-### Entradas
+### Inputs
 
-| Pin | Señal | Función |
-|---|---|---|
-| ui[0] | DIA_TICK | Flanco de subida = avanza un día (conectar al acarreo de 23:59:59 → 00:00:00 del reloj) |
-| ui[1] | BTN_DIA | Ajuste +1 día |
-| ui[2] | BTN_MES | Ajuste +1 mes |
-| ui[3] | BTN_ANIO | Ajuste +1 año |
-| ui[5:4] | SEL | Selecciona qué se ve en uo_out |
-| ui[6] | DEMO | 1 = avance automático rápido (un día cada 16 ciclos) |
+| Pin | Signal | Function |
+| --- | --- | --- |
+| ui[0] | DIA_TICK | Rising edge = advances one day (connect to the 23:59:59 → 00:00:00 clock carry) |
+| ui[1] | BTN_DIA | +1 day adjustment |
+| ui[2] | BTN_MES | +1 month adjustment |
+| ui[3] | BTN_ANIO | +1 year adjustment |
+| ui[5:4] | SEL | Selects what is displayed on `uo_out` |
+| ui[6] | DEMO | 1 = fast automatic advance (one day every 16 cycles) |
 
-### Salidas
+### Outputs
 
 | SEL | uo_out[7:4] | uo_out[3:0] |
-|---|---|---|
-| 00 | decenas de día | unidades de día |
-| 01 | decenas de mes | unidades de mes |
-| 10 | decenas de año | unidades de año |
-| 11 | millares de año | centenas de año |
+| --- | --- | --- |
+| 00 | day tens | day units |
+| 01 | month tens | month units |
+| 10 | year tens | year units |
+| 11 | year thousands | year hundreds |
 
-`uio[0]` BIS, `uio[1]` ES_FEB, `uio[2]` ES_30, `uio[3]` ES_31, `uio[4]` FIN_MES (hoy es el último día del mes), `uio[5]` FIN_ANIO (hoy es 31 de diciembre).
+`uio[0]` BIS (leap year), `uio[1]` ES_FEB, `uio[2]` ES_30, `uio[3]` ES_31, `uio[4]` FIN_MES (today is the last day of the month), `uio[5]` FIN_ANIO (today is December 31).
 
 ## How to test
 
-1. Aplicar reloj de 1 kHz y dar reset: con SEL = 00, 01, 10 y 11 se lee 0x01, 0x01, 0x26 y 0x20 (01/01/2026).
-2. Dar pulsos en DIA_TICK y comprobar que la fecha avanza; o poner DEMO = 1 para verla avanzar rápido.
-3. Usar BTN_DIA, BTN_MES y BTN_ANIO para fijar una fecha, por ejemplo 28/02/2028, y comprobar que sigue el 29/02 (bisiesto).
+1. Apply a 1 kHz clock and assert reset: with `SEL` = 00, 01, 10, and 11, the outputs read `0x01`, `0x01`, `0x26`, and `0x20` (01/01/2026).
+2. Send pulses on `DIA_TICK` and verify that the date advances; or set `DEMO` = 1 to watch it advance rapidly.
+3. Use `BTN_DIA`, `BTN_MES`, and `BTN_ANIO` to set a date—for example, 28/02/2028—and verify that 29/02 follows (leap year).
 
 ## External hardware
 
-Opcional: 4 botones y decodificadores BCD a 7 segmentos (74LS47 + displays de ánodo común) en uo_out, igual que en la simulación de Proteus.
+Optional: 4 push buttons and BCD-to-7-segment decoders (74LS47 + common-anode displays) on `uo_out`, just like in the Proteus simulation.
